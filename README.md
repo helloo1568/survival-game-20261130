@@ -1,5 +1,9 @@
 # Emberfall — survive the ashen wilds: 4 buildables, 6 resources, 3 pressures, 2 prey + wolf packs, daily quests
 
+[![make.fun · best-survival-game-20261130-2200](https://make.fun/badge/best-survival-game-20261130-2200.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
+[![rank](https://make.fun/badge/best-survival-game-20261130-2200/helloo1568/survival-game-20261130/rank.svg)](https://make.fun/bounty/best-survival-game-20261130-2200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
+[![reward](https://make.fun/badge/best-survival-game-20261130-2200/helloo1568/survival-game-20261130/reward.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
+
 A complete, original 2D survival game for make.fun's "Make the best survival game" bounty. It runs offline in a desktop browser from its own static files — no network requests, no libraries, no build step.
 
 ## Play
