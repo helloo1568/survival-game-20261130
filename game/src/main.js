@@ -6,7 +6,7 @@
 // ?seed=N fixes the world. ?shot=start|day|night|end (with &seed=N) stages
 // that scene instead of running the loop, paints it twice and sets
 // window.__shotReady for a screenshot.
-import { BEST_KEY, STEP } from './config.js';
+import { BEST_DAYS_KEY, BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_DAWN, EVENT_NIGHT } from './world.js';
 import { ACTION_CONFIRM, ACTION_EAT, ACTION_GATHER, ACTION_PAUSE, createInput } from './input.js';
@@ -45,11 +45,27 @@ function saveBest(value) {
   }
 }
 
+function readBestDays() {
+  try {
+    return Number.parseInt(window.localStorage.getItem(BEST_DAYS_KEY) ?? '0', 10) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveBestDays(value) {
+  try {
+    window.localStorage.setItem(BEST_DAYS_KEY, String(value));
+  } catch {
+    // Storage can be off (private windows): the best then lasts this visit only.
+  }
+}
+
 function runShot(name) {
   const scene = stageShot(name, world, null);
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, readBest(), world.state.time);
+    renderer.draw(world.state, scene.screen, readBest(), world.state.time, readBestDays());
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -61,6 +77,7 @@ function runGame() {
   const input = createInput(canvas);
   let screen = SCREEN_TITLE;
   let best = readBest();
+  let bestDays = readBestDays();
   let accumulator = 0;
   let last = performance.now();
 
@@ -83,6 +100,11 @@ function runGame() {
     if (score > best) {
       best = score;
       saveBest(best);
+    }
+    const days = world.state.day - 1;
+    if (days > bestDays) {
+      bestDays = days;
+      saveBestDays(bestDays);
     }
     announce(`Game over. Score ${score}. Best ${best}.`);
   }
@@ -148,7 +170,7 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    renderer.draw(world.state, screen, best, world.state.time);
+    renderer.draw(world.state, screen, best, world.state.time, bestDays);
   }
 
   document.addEventListener('visibilitychange', () => {

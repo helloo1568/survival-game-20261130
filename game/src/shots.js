@@ -12,7 +12,7 @@ import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const SAMPLE = STEP;
 const DAY_SECONDS = 34;
-const NIGHT_SECONDS = DAY_LENGTH * DAY_FRACTION + 26;
+const NIGHT_SECONDS = DAY_LENGTH + DAY_LENGTH * DAY_FRACTION + 20;
 const END_SECONDS = 300;
 
 function nearestNode(state, kinds) {
@@ -111,9 +111,12 @@ function poseByFire(world, wolfDistance) {
   state.player.angle = Math.atan2(-40, -85);
   let near = state.wolves.filter((w) => Math.hypot(w.x - state.player.x, w.y - state.player.y) < 420);
   if (near.length === 0) {
+    // From night 2 the posed wolf is the alpha, so the night shot shows it.
+    const alpha = isNight(state) && state.day >= 2;
     state.wolves.push({
       x: state.player.x - wolfDistance, y: state.player.y - 140,
-      hp: 70, angle: 0, biteCd: 0, wander: 0, state: 'hunt',
+      hp: alpha ? 140 : 70, maxHp: alpha ? 140 : 70, alpha,
+      angle: 0, biteCd: 0, wander: 0, state: 'hunt',
     });
     near = state.wolves;
   }
@@ -122,8 +125,18 @@ function poseByFire(world, wolfDistance) {
   if (isNight(state) && near.length < 2) {
     state.wolves.push({
       x: state.player.x + 195, y: state.player.y + 70,
-      hp: 70, angle: 0, biteCd: 0, wander: 0, state: 'hunt',
+      hp: 70, maxHp: 70, alpha: false, angle: 0, biteCd: 0, wander: 0, state: 'hunt',
     });
+  }
+  // The night shot must show the alpha: if none is close, bring one in.
+  if (isNight(state) && state.day >= 2) {
+    const alphaNear = state.wolves.some((w) => w.alpha && Math.hypot(w.x - state.player.x, w.y - state.player.y) < 420);
+    if (!alphaNear) {
+      state.wolves.push({
+        x: state.player.x - 260, y: state.player.y + 150,
+        hp: 140, maxHp: 140, alpha: true, angle: 0, biteCd: 0, wander: 0, state: 'hunt',
+      });
+    }
   }
   // Face the nearest wolf so the threat reads in the frame.
   let best = null;
@@ -173,5 +186,8 @@ export function stageShot(name, world, audio) {
   }
   // start (and anything else): a few seconds of dawn, title over the island.
   runSteps(world, 5, audio);
+  // Floating pickup text from those seconds would show through the title
+  // overlay and muddy the cover: the world keeps its campfire, not the text.
+  world.state.floats = [];
   return { screen: SCREEN_TITLE };
 }

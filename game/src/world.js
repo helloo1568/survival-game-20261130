@@ -1,7 +1,7 @@
 // The island: one seeded world of terrain, resource nodes, buildings and the
 // clock. World gen is deterministic from the seed; the clock drives the
 // day-night rhythm that the whole game hangs on.
-import { DAY_FRACTION, DAY_LENGTH, NODE, RABBIT, WOLF, WORLD } from './config.js';
+import { ALPHA, DAY_FRACTION, DAY_LENGTH, DEER, NODE, RABBIT, WOLF, WORLD } from './config.js';
 
 export const EVENT_NONE = 0;
 export const EVENT_HIT = 1;
@@ -64,6 +64,12 @@ export function createWorld(rng) {
         state.rabbitTimer = 14;
         spawnRabbit(state, rng);
       }
+      // Deer drift back in too, more slowly.
+      state.deerTimer -= dt;
+      if (state.deerTimer <= 0 && state.deer.length < 4) {
+        state.deerTimer = 20;
+        spawnDeer(state, rng);
+      }
       state.toasts = state.toasts.filter((t) => t.until > state.time);
       state.floats = state.floats.filter((f) => f.life > 0);
       for (const f of state.floats) f.life -= dt;
@@ -76,17 +82,21 @@ function freshState(rng) {
   const cx = WORLD.width / 2;
   const cy = WORLD.height / 2;
   const pond = { x: rng.range(500, WORLD.width - 500), y: rng.range(420, WORLD.height - 420), rx: rng.range(180, 260), ry: rng.range(120, 170) };
-  const avoid = [{ x: cx, y: cy, r: 220 }, pond];
+  const stoneCircle = { x: rng.range(420, WORLD.width - 420), y: rng.range(380, WORLD.height - 380), r: 110 };
+  const avoid = [{ x: cx, y: cy, r: 220 }, pond, stoneCircle];
   const nodes = [];
-  for (const p of scatter(rng, 64, 70, avoid)) nodes.push({ kind: 'tree', x: p.x, y: p.y, hits: NODE.tree.hits, maxHits: NODE.tree.hits, sway: rng.range(0, 6.28) });
-  for (const p of scatter(rng, 24, 70, avoid)) nodes.push({ kind: 'rock', x: p.x, y: p.y, hits: NODE.rock.hits, maxHits: NODE.rock.hits, sway: 0 });
-  for (const p of scatter(rng, 30, 70, avoid)) nodes.push({ kind: 'bush', x: p.x, y: p.y, hits: NODE.bush.hits, maxHits: NODE.bush.hits, sway: rng.range(0, 6.28) });
-  for (const p of scatter(rng, 44, 60, avoid)) nodes.push({ kind: 'grass', x: p.x, y: p.y, hits: NODE.grass.hits, maxHits: NODE.grass.hits, sway: rng.range(0, 6.28) });
+  for (const p of scatter(rng, 90, 70, avoid)) nodes.push({ kind: 'tree', x: p.x, y: p.y, hits: NODE.tree.hits, maxHits: NODE.tree.hits, sway: rng.range(0, 6.28) });
+  for (const p of scatter(rng, 60, 70, avoid)) nodes.push({ kind: 'pine', x: p.x, y: p.y, hits: NODE.pine.hits, maxHits: NODE.pine.hits, sway: rng.range(0, 6.28) });
+  for (const p of scatter(rng, 48, 70, avoid)) nodes.push({ kind: 'rock', x: p.x, y: p.y, hits: NODE.rock.hits, maxHits: NODE.rock.hits, sway: 0 });
+  for (const p of scatter(rng, 56, 70, avoid)) nodes.push({ kind: 'bush', x: p.x, y: p.y, hits: NODE.bush.hits, maxHits: NODE.bush.hits, sway: rng.range(0, 6.28) });
+  for (const p of scatter(rng, 110, 60, avoid)) nodes.push({ kind: 'grass', x: p.x, y: p.y, hits: NODE.grass.hits, maxHits: NODE.grass.hits, sway: rng.range(0, 6.28) });
   // Flower meadows and dirt patches are decoration, never gathered.
-  const flowers = scatter(rng, 90, 50, avoid).map((p) => ({ ...p, hue: rng.pick(['#e8a2c0', '#f2d16b', '#c9a2e8', '#ffffff']) }));
-  const patches = scatter(rng, 26, 90, avoid).map((p) => ({ ...p, r: rng.range(50, 130) }));
+  const flowers = scatter(rng, 170, 50, avoid).map((p) => ({ ...p, hue: rng.pick(['#e8a2c0', '#f2d16b', '#c9a2e8', '#ffffff']) }));
+  const patches = scatter(rng, 40, 90, avoid).map((p) => ({ ...p, r: rng.range(50, 130) }));
   const rabbits = [];
   for (let i = 0; i < 4; i += 1) rabbits.push(makeRabbit(rng, cx, cy));
+  const deer = [];
+  for (let i = 0; i < 3; i += 1) deer.push(makeDeer(rng, cx, cy));
   return {
     time: 0,
     timeOfDay: 0,
@@ -97,14 +107,18 @@ function freshState(rng) {
       swing: 0, swingAngle: 0, hurtFlash: 0, inv: { wood: 0, stone: 0, berries: 0, fiber: 0, meat: 0, cookedMeat: 0 },
       kills: 0, gathered: 0, built: 0,
     },
-    nodes, flowers, patches, pond,
+    nodes, flowers, patches, pond, stoneCircle,
     buildings: [],
     wolves: [],
     rabbits,
+    deer,
     floats: [],
     toasts: [{ text: 'Gather wood and stone — build a campfire before dark', until: 9 }],
     dayWolfTimer: 40,
     rabbitTimer: 10,
+    deerTimer: 12,
+    wolvesSlain: 0,
+    alphaSlain: false,
     score: 0,
     over: false,
   };
@@ -122,16 +136,33 @@ export function spawnRabbit(state, rng) {
   state.rabbits.push(makeRabbit(rng, p.x, p.y));
 }
 
+function makeDeer(rng, cx, cy) {
+  return {
+    x: cx + rng.range(-600, 600), y: cy + rng.range(-450, 450),
+    hp: DEER.maxHealth, angle: rng.range(0, 6.28), wander: rng.range(1, 3),
+  };
+}
+
+export function spawnDeer(state, rng) {
+  const p = state.player;
+  state.deer.push(makeDeer(rng, p.x, p.y));
+}
+
 export function spawnWolves(state, count, rng) {
   const p = state.player;
   const rand = rng ?? { range: (a, b) => a + Math.random() * (b - a) };
   for (let i = 0; i < count; i += 1) {
     const angle = (i / count) * Math.PI * 2 + rand.range(0, 0.8);
     const dist = rand.range(520, 680);
+    // From night 2 the first wolf of the night is the alpha: bigger, tougher,
+    // a harder bite.
+    const alpha = state.day >= 2 && i === 0;
     state.wolves.push({
       x: Math.max(40, Math.min(WORLD.width - 40, p.x + Math.cos(angle) * dist)),
       y: Math.max(40, Math.min(WORLD.height - 40, p.y + Math.sin(angle) * dist)),
-      hp: WOLF.maxHealth, angle, biteCd: 0, wander: 0, state: 'hunt',
+      hp: alpha ? ALPHA.maxHealth : WOLF.maxHealth,
+      maxHp: alpha ? ALPHA.maxHealth : WOLF.maxHealth,
+      alpha, angle, biteCd: 0, wander: 0, state: 'hunt',
     });
   }
 }
@@ -140,6 +171,23 @@ export function spawnWolves(state, count, rng) {
 
 export function isNight(state) {
   return state.timeOfDay >= DAY_FRACTION;
+}
+
+// Whether the current day's quest is done: a campfire built (day 1), a wolf
+// driven off (day 2), the alpha slain (day 3 and on).
+export function objectiveDone(state) {
+  if (state.day === 1) return state.buildings.some((b) => b.kind === 'campfire');
+  if (state.day === 2) return state.wolvesSlain > 0;
+  return state.alphaSlain;
+}
+
+// Clock text for the HUD: the day starts at dawn, 06:00, and sunset falls
+// 15 hours later at 21:00 (daylight is 62.5% of the 24-hour clock).
+export function clockText(state) {
+  const minutes = Math.floor((6 * 60 + state.timeOfDay * 24 * 60) % (24 * 60));
+  const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
+  const mm = String(minutes % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
 }
 
 export function daylight(state) {
@@ -161,8 +209,8 @@ export function nearestLitFire(state, x, y, radius) {
 export function solidAt(state, x, y, radius) {
   // Trees and rocks block movement; the pond is shallow and walkable.
   for (const n of state.nodes) {
-    if (n.kind !== 'tree' && n.kind !== 'rock') continue;
-    const r = n.kind === 'tree' ? 20 : 24;
+    if (n.kind !== 'tree' && n.kind !== 'pine' && n.kind !== 'rock') continue;
+    const r = n.kind === 'rock' ? 24 : 20;
     const d = Math.hypot(n.x - x, n.y - y);
     if (d < r + radius) return { x: n.x, y: n.y, r };
   }

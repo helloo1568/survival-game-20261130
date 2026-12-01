@@ -1,7 +1,7 @@
 // The player: movement, the axe swing that gathers and fights, eating and
 // building. One axe does every job, so the controls stay small and the
 // screenshots stay readable: move, swing, eat, build.
-import { FOOD, ITEM_NAMES, NODE, PLAYER, RECIPES } from './config.js';
+import { DEER, FOOD, ITEM_NAMES, NODE, PLAYER, RECIPES } from './config.js';
 import { addFloat, isNight, nearestLitFire, moveWithCollision } from './world.js';
 
 export const EVENT_NONE = 0;
@@ -59,6 +59,9 @@ export function stepPlayer(state, dt, ctrl, audio) {
     state.score = scoreOf(state);
     if (audio) audio.gameOver();
   }
+  // The HUD score is live: gathering, kills and building tick it up the
+  // moment they happen, so it is never 0 once the player has done anything.
+  state.score = scoreOf(state);
 }
 
 function swingAxe(state, audio) {
@@ -91,7 +94,7 @@ function swingAxe(state, audio) {
   // Wolves and rabbits in the arc take the hit instead of, or as well as, wood.
   for (const w of state.wolves) {
     const d = Math.hypot(w.x - p.x, w.y - p.y);
-    if (d > PLAYER.axeRange + WOLF_RADIUS) continue;
+    if (d > PLAYER.axeRange + (w.alpha ? 20 : WOLF_RADIUS)) continue;
     if (Math.abs(angleDiff(Math.atan2(w.y - p.y, w.x - p.x), p.angle)) > PLAYER.axeArc) continue;
     w.hp -= PLAYER.axeDamage;
     addFloat(state, w.x, w.y - 20, `-${PLAYER.axeDamage}`, '#ff9a7a');
@@ -99,6 +102,12 @@ function swingAxe(state, audio) {
   for (const r of state.rabbits) {
     const d = Math.hypot(r.x - p.x, r.y - p.y);
     if (d > PLAYER.axeRange + 14) continue;
+    if (Math.abs(angleDiff(Math.atan2(r.y - p.y, r.x - p.x), p.angle)) > PLAYER.axeArc) continue;
+    r.hp -= PLAYER.axeDamage;
+  }
+  for (const r of state.deer) {
+    const d = Math.hypot(r.x - p.x, r.y - p.y);
+    if (d > PLAYER.axeRange + DEER.radius + 4) continue;
     if (Math.abs(angleDiff(Math.atan2(r.y - p.y, r.x - p.x), p.angle)) > PLAYER.axeArc) continue;
     r.hp -= PLAYER.axeDamage;
   }
@@ -155,5 +164,5 @@ function buildRecipe(state, key, audio) {
 
 export function scoreOf(state) {
   const p = state.player;
-  return (state.day - 1) * 100 + p.gathered * 2 + p.kills * 15 + p.built * 10;
+  return (state.day - 1) * 100 + p.gathered * 2 + p.kills * 15 + p.built * 10 + state.wolvesSlain * 10 + (state.alphaSlain ? 50 : 0);
 }

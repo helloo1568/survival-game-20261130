@@ -1,7 +1,8 @@
 // Wolves and rabbits: the threat on screen, and the prey that feeds you.
 // Wolves hunt by scent — farther at night, slower near a lit fire. Rabbits
 // flee anything that gets close and are one axe swing of meat.
-import { PLAYER, RABBIT, WOLF } from './config.js';
+import { ALPHA, DEER, PLAYER, RABBIT, WOLF } from './config.js';
+import { scoreOf } from './player.js';
 import { addFloat, isNight, nearestLitFire, moveWithCollision } from './world.js';
 
 export function stepEnemies(state, dt, audio) {
@@ -25,9 +26,9 @@ export function stepEnemies(state, dt, audio) {
       w.y = body.y;
       if (d < WOLF.biteRange + PLAYER.radius && w.biteCd <= 0) {
         w.biteCd = WOLF.biteCooldown;
-        p.hp -= WOLF.biteDamage;
+        p.hp -= w.alpha ? ALPHA.biteDamage : WOLF.biteDamage;
         p.hurtFlash = 0.35;
-        addFloat(state, p.x, p.y - 26, `-${WOLF.biteDamage}`, '#ff6b5e');
+        addFloat(state, p.x, p.y - 26, `-${w.alpha ? ALPHA.biteDamage : WOLF.biteDamage}`, '#ff6b5e');
         if (audio) audio.hurt();
         if (p.hp <= 0) {
           p.hp = 0;
@@ -59,8 +60,15 @@ export function stepEnemies(state, dt, audio) {
     }
     if (w.hp <= 0) {
       p.kills += 1;
-      p.inv.meat = (p.inv.meat ?? 0) + 1;
-      addFloat(state, w.x, w.y - 24, '+1 Meat', '#ffb08a');
+      state.wolvesSlain += 1;
+      if (w.alpha) {
+        state.alphaSlain = true;
+        p.inv.meat = (p.inv.meat ?? 0) + 2;
+        addFloat(state, w.x, w.y - 24, 'Alpha slain! +2 Meat', '#ffd27a');
+      } else {
+        p.inv.meat = (p.inv.meat ?? 0) + 1;
+        addFloat(state, w.x, w.y - 24, '+1 Meat', '#ffb08a');
+      }
       if (audio) audio.wolfDie();
     }
   }
@@ -102,4 +110,45 @@ export function stepEnemies(state, dt, audio) {
     }
   }
   state.rabbits = state.rabbits.filter((r) => r.hp > 0);
+
+  // Deer: quicker and warier than rabbits, and worth two meat.
+  for (const r of state.deer) {
+    if (r.hp <= 0) {
+      p.inv.meat = (p.inv.meat ?? 0) + DEER.meat;
+      p.kills += 1;
+      addFloat(state, r.x, r.y - 18, `+${DEER.meat} Meat`, '#ffb08a');
+      if (audio) audio.pickup();
+      continue;
+    }
+    r.wander -= dt;
+    let flee = null;
+    const dp = Math.hypot(p.x - r.x, p.y - r.y);
+    if (dp < DEER.fleeRange) flee = Math.atan2(r.y - p.y, r.x - p.x);
+    if (!flee) {
+      for (const w of state.wolves) {
+        if (Math.hypot(w.x - r.x, w.y - r.y) < DEER.fleeRange) {
+          flee = Math.atan2(r.y - w.y, r.x - w.x);
+          break;
+        }
+      }
+    }
+    if (flee) {
+      r.angle = flee;
+      const body = { x: r.x, y: r.y, radius: DEER.radius };
+      moveWithCollision(state, body, Math.cos(flee) * DEER.speed * dt, Math.sin(flee) * DEER.speed * dt);
+      r.x = body.x;
+      r.y = body.y;
+    } else if (r.wander <= 0) {
+      r.wander = 2 + Math.random() * 3;
+      r.angle = Math.random() * Math.PI * 2;
+      const body = { x: r.x, y: r.y, radius: DEER.radius };
+      moveWithCollision(state, body, Math.cos(r.angle) * 26 * dt, Math.sin(r.angle) * 26 * dt);
+      r.x = body.x;
+      r.y = body.y;
+    }
+  }
+  state.deer = state.deer.filter((r) => r.hp > 0);
+
+  // Kills happen here, so the HUD score ticks up on the same step.
+  state.score = scoreOf(state);
 }
