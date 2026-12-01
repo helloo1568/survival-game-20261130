@@ -3,7 +3,7 @@
 // flee anything that gets close and are one axe swing of meat.
 import { ALPHA, DEER, PLAYER, RABBIT, WOLF } from './config.js';
 import { scoreOf } from './player.js';
-import { addFloat, isNight, nearestLitFire, moveWithCollision } from './world.js';
+import { addFloat, isNight, nearestLitFire, moveWithCollision, pushLog } from './world.js';
 
 export function stepEnemies(state, dt, audio) {
   const p = state.player;
@@ -65,9 +65,11 @@ export function stepEnemies(state, dt, audio) {
         state.alphaSlain = true;
         p.inv.meat = (p.inv.meat ?? 0) + 2;
         addFloat(state, w.x, w.y - 24, 'Alpha slain! +2 Meat', '#ffd27a');
+        pushLog(state, 'Alpha slain! The pack scatters');
       } else {
         p.inv.meat = (p.inv.meat ?? 0) + 1;
         addFloat(state, w.x, w.y - 24, '+1 Meat', '#ffb08a');
+        pushLog(state, 'Wolf driven off — +1 meat');
       }
       if (audio) audio.wolfDie();
     }
@@ -79,6 +81,7 @@ export function stepEnemies(state, dt, audio) {
       p.inv.meat = (p.inv.meat ?? 0) + 1;
       p.kills += 1;
       addFloat(state, r.x, r.y - 18, '+1 Meat', '#ffb08a');
+      pushLog(state, 'Rabbit down — +1 meat');
       if (audio) audio.pickup();
       continue;
     }
@@ -117,6 +120,7 @@ export function stepEnemies(state, dt, audio) {
       p.inv.meat = (p.inv.meat ?? 0) + DEER.meat;
       p.kills += 1;
       addFloat(state, r.x, r.y - 18, `+${DEER.meat} Meat`, '#ffb08a');
+      pushLog(state, 'Deer down — +2 meat');
       if (audio) audio.pickup();
       continue;
     }

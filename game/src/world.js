@@ -24,6 +24,41 @@ function scatter(rng, count, margin, avoid) {
   return points;
 }
 
+// Ground detail has no minimum spacing: tufts and pebbles are meant to be
+// thick on the ground, so a plain seeded rain of points is what we want.
+function rain(rng, count, margin) {
+  const points = [];
+  for (let i = 0; i < count; i += 1) {
+    points.push({ x: rng.range(margin, WORLD.width - margin), y: rng.range(margin, WORLD.height - margin) });
+  }
+  return points;
+}
+
+// A walked dirt path: a jittered line of points from one landmark to
+// another, drawn as one soft stroke so the eye can follow it.
+function makePath(rng, from, to) {
+  const points = [];
+  const steps = Math.max(6, Math.floor(Math.hypot(to.x - from.x, to.y - from.y) / 46));
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const bend = Math.sin(t * Math.PI) * rng.range(-70, 70);
+    points.push({
+      x: from.x + (to.x - from.x) * t + (i === 0 || i === steps ? 0 : rng.range(-16, 16) - bend * 0.4),
+      y: from.y + (to.y - from.y) * t + (i === 0 || i === steps ? 0 : rng.range(-16, 16) + bend * 0.3),
+    });
+  }
+  return points;
+}
+
+// The field log the HUD shows: the last few things the wilds did, newest
+// last. Capped so it stays a log, not a novel.
+export function pushLog(state, text) {
+  if (!state.log) state.log = [];
+  if (state.log[state.log.length - 1] === text) return;
+  state.log.push(text);
+  while (state.log.length > 5) state.log.shift();
+}
+
 export function createWorld(rng) {
   const state = freshState(rng);
   return {
@@ -47,11 +82,38 @@ export function createWorld(rng) {
         events |= EVENT_NIGHT;
         spawnWolves(state, 2 + Math.min(3, state.day), rng);
         state.toasts.push({ text: 'Night falls — wolves are hunting!', until: state.time + 4 });
+        pushLog(state, 'Night falls — wolves are hunting');
       }
       if (wasNight && !isNight) {
         events |= EVENT_DAWN;
         state.toasts.push({ text: `Day ${state.day} — gather while the sun is up`, until: state.time + 4 });
+        pushLog(state, `Dawn of day ${state.day} — the wilds wake`);
       }
+      // Field-log spotting: the first time a creature drifts into view, the
+      // log names it and its distance, the way a journal would.
+      for (const key of Object.keys(state.spotCd)) {
+        if (state.spotCd[key] > 0) state.spotCd[key] -= dt;
+      }
+      const p = state.player;
+      const spot = (list, key, range, label) => {
+        if (state.spotCd[key] > 0) return;
+        let best = Infinity;
+        let found = null;
+        for (const c of list) {
+          const d = Math.hypot(c.x - p.x, c.y - p.y);
+          if (d < best) {
+            best = d;
+            found = c;
+          }
+        }
+        if (found && best < range) {
+          pushLog(state, `${label(found)} — ${Math.round(best)} paces`);
+          state.spotCd[key] = 26;
+        }
+      };
+      spot(state.deer, 'deer', 430, () => 'Deer spotted');
+      spot(state.wolves, 'wolf', 430, (w) => (w.alpha ? 'The ALPHA is near' : 'Wolf pack circling'));
+      spot(state.rabbits, 'rabbit', 300, () => 'Rabbit nearby');
       // A lone wolf sometimes wanders in by day, so daylight is never fully safe.
       state.dayWolfTimer -= dt;
       if (state.dayWolfTimer <= 0 && !isNight && state.wolves.length < 2) {
@@ -93,6 +155,17 @@ function freshState(rng) {
   // Flower meadows and dirt patches are decoration, never gathered.
   const flowers = scatter(rng, 170, 50, avoid).map((p) => ({ ...p, hue: rng.pick(['#e8a2c0', '#f2d16b', '#c9a2e8', '#ffffff']) }));
   const patches = scatter(rng, 40, 90, avoid).map((p) => ({ ...p, r: rng.range(50, 130) }));
+  // Ground cover so no view is one flat colour: broad meadow tones, a rain
+  // of grass tufts and pebbles, fallen logs, and walked dirt paths from the
+  // spawn clearing to the pond and the stone circle.
+  const meadows = rain(rng, 30, 120).map((p) => ({ ...p, rx: rng.range(120, 300), ry: rng.range(80, 190), tone: rng.int(0, 2), rot: rng.range(0, 3.1) }));
+  const tufts = rain(rng, 460, 30).map((p) => ({ ...p, s: rng.range(0.7, 1.5), tone: rng.int(0, 2), sway: rng.range(0, 6.28) }));
+  const pebbles = rain(rng, 150, 30).map((p) => ({ ...p, r: rng.range(2, 4.5) }));
+  const logs = scatter(rng, 5, 120, avoid).map((p) => ({ ...p, angle: rng.range(0, 3.1), len: rng.range(54, 84) }));
+  const paths = [
+    makePath(rng, { x: cx, y: cy }, { x: pond.x - pond.rx * 0.55, y: pond.y + pond.ry * 0.4 }),
+    makePath(rng, { x: cx, y: cy }, { x: stoneCircle.x, y: stoneCircle.y + 60 }),
+  ];
   const rabbits = [];
   for (let i = 0; i < 4; i += 1) rabbits.push(makeRabbit(rng, cx, cy));
   const deer = [];
@@ -108,11 +181,14 @@ function freshState(rng) {
       kills: 0, gathered: 0, built: 0,
     },
     nodes, flowers, patches, pond, stoneCircle,
+    meadows, tufts, pebbles, logs, paths,
     buildings: [],
     wolves: [],
     rabbits,
     deer,
     floats: [],
+    log: ['Dawn breaks over the ashen wilds'],
+    spotCd: { deer: 0, wolf: 0, rabbit: 0 },
     toasts: [{ text: 'Gather wood and stone — build a campfire before dark', until: 9 }],
     dayWolfTimer: 40,
     rabbitTimer: 10,

@@ -2,7 +2,7 @@
 // building. One axe does every job, so the controls stay small and the
 // screenshots stay readable: move, swing, eat, build.
 import { DEER, FOOD, ITEM_NAMES, NODE, PLAYER, RECIPES } from './config.js';
-import { addFloat, isNight, nearestLitFire, moveWithCollision } from './world.js';
+import { addFloat, isNight, nearestLitFire, moveWithCollision, pushLog } from './world.js';
 
 export const EVENT_NONE = 0;
 
@@ -149,14 +149,17 @@ function buildRecipe(state, key, audio) {
   if (id === 'bandage') {
     p.hp = Math.min(PLAYER.maxHealth, p.hp + 25);
     addFloat(state, p.x, p.y - 26, '+25 health', '#a8e6a1');
+    pushLog(state, 'Wounds bound with a bandage');
   } else if (id === 'torch') {
     p.torches += 1;
     addFloat(state, p.x, p.y - 26, 'Torch lit — the dark shrinks', '#ffd27a');
+    pushLog(state, 'Torch lit — the dark shrinks');
   } else {
     const bx = p.x + Math.cos(p.angle) * 44;
     const by = p.y + Math.sin(p.angle) * 44;
     state.buildings.push({ kind: id, x: bx, y: by, lit: id === 'campfire', charges: id === 'spikes' ? 2 : 0 });
     addFloat(state, bx, by - 24, `${recipe.name} built!`, '#ffd27a');
+    pushLog(state, id === 'campfire' ? 'Campfire built — light vs the dark' : `${recipe.name} built`);
     p.built += 1;
   }
   if (audio) audio.build();

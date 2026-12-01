@@ -111,8 +111,10 @@ function poseByFire(world, wolfDistance) {
   state.player.angle = Math.atan2(-40, -85);
   let near = state.wolves.filter((w) => Math.hypot(w.x - state.player.x, w.y - state.player.y) < 420);
   if (near.length === 0) {
-    // From night 2 the posed wolf is the alpha, so the night shot shows it.
-    const alpha = isNight(state) && state.day >= 2;
+    // From night 2 the posed wolf is the alpha, so the night shot shows it —
+    // unless the real alpha is already out there, in which case the alpha
+    // block below poses that one instead (there is only ever one alpha).
+    const alpha = isNight(state) && state.day >= 2 && !state.wolves.some((w) => w.alpha);
     state.wolves.push({
       x: state.player.x - wolfDistance, y: state.player.y - 140,
       hp: alpha ? 140 : 70, maxHp: alpha ? 140 : 70, alpha,
@@ -128,14 +130,23 @@ function poseByFire(world, wolfDistance) {
       hp: 70, maxHp: 70, alpha: false, angle: 0, biteCd: 0, wander: 0, state: 'hunt',
     });
   }
-  // The night shot must show the alpha: if none is close, bring one in.
+  // The night shot must show the alpha, in frame: if none is close, bring
+  // one in; if the real one is lurking at the frame's edge, pose it at the
+  // same in-frame spot so its label and HP bar are never clipped.
   if (isNight(state) && state.day >= 2) {
-    const alphaNear = state.wolves.some((w) => w.alpha && Math.hypot(w.x - state.player.x, w.y - state.player.y) < 420);
-    if (!alphaNear) {
+    const alpha = state.wolves.find((w) => w.alpha);
+    if (!alpha) {
       state.wolves.push({
-        x: state.player.x - 260, y: state.player.y + 150,
+        x: state.player.x - 250, y: state.player.y + 130,
         hp: 140, maxHp: 140, alpha: true, angle: 0, biteCd: 0, wander: 0, state: 'hunt',
       });
+    } else {
+      const d = Math.hypot(alpha.x - state.player.x, alpha.y - state.player.y);
+      if (d > 330 || Math.abs(alpha.y - state.player.y) > 240) {
+        alpha.x = state.player.x - 250;
+        alpha.y = state.player.y + 130;
+      }
+      alpha.angle = Math.atan2(state.player.y - alpha.y, state.player.x - alpha.x);
     }
   }
   // Face the nearest wolf so the threat reads in the frame.
